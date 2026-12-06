@@ -26,13 +26,10 @@ doctrine:
                 is_bundle: false
                 dir: '%kernel.project_dir%/src/Entity'
                 prefix: 'App\Entity'
-                alias: App
         dql:
             string_functions:
                 JSONB_CONTAINS: App\Doctrine\Function\JsonbContains
                 RANDOM: App\Doctrine\Function\RandomFunction
-        controller_resolver:
-            auto_mapping: false
 
 when@test:
     doctrine:
