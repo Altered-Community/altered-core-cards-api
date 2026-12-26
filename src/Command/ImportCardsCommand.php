@@ -145,7 +145,7 @@ class ImportCardsCommand extends Command
                 $card = $this->cardBuilder->build($card, $data, 'en-us');
 
                 foreach ($data['translations'] ?? [] as $locale => $translationData) {
-                    $card = $this->cardBuilder->build($card, $translationData, $locale);
+                    $card = $this->cardBuilder->build($card, $translationData + ['fallbackName' => $data['name'] ?? null], $locale);
                 }
 
                 $this->em->persist($card->getCardGroup());

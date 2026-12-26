@@ -4,6 +4,7 @@ namespace App\Command;
 
 use App\Repository\ArtistRepository;
 use App\Repository\CardRepository;
+use App\Service\ArtistOverrideProvider;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -28,6 +29,7 @@ class LinkArtistsCommand extends Command
         private readonly ArtistRepository     $artistRepository,
         private readonly CardRepository       $cardRepository,
         private readonly HttpClientInterface  $httpClient,
+        private readonly ArtistOverrideProvider $artistOverrides,
     ) {
         parent::__construct();
     }
@@ -80,7 +82,8 @@ class LinkArtistsCommand extends Command
 
             foreach ($members as $item) {
                 $reference = $item['reference'] ?? null;
-                if (!$reference) {
+                // Overridden cards are handled by app:cards:repair
+                if (!$reference || $this->artistOverrides->forReference($reference) !== null) {
                     continue;
                 }
 

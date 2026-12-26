@@ -2,6 +2,7 @@
 
 namespace App\Command;
 
+use App\Service\ArtistOverrideProvider;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -21,6 +22,7 @@ class LinkArtistsFromFileCommand extends Command
 
     public function __construct(
         private readonly Connection $connection,
+        private readonly ArtistOverrideProvider $artistOverrides,
     ) {
         parent::__construct();
     }
@@ -62,6 +64,11 @@ class LinkArtistsFromFileCommand extends Command
         $artistRows = $this->connection->fetchAllKeyValue('SELECT reference, id FROM artist');
 
         foreach ($mapping as $artistName => $references) {
+            // Overridden cards are handled by app:cards:repair
+            $references = array_values(array_filter(
+                $references,
+                fn(string $reference): bool => $this->artistOverrides->forReference($reference) === null,
+            ));
             if (empty($references)) {
                 $io->text(sprintf('  <comment>%s</comment> — no references, skipping', $artistName));
                 continue;
