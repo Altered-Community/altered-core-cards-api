@@ -3,7 +3,9 @@
 namespace App\Repository;
 
 use App\Entity\Card;
+use App\Model\CardName;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -307,5 +309,39 @@ class CardRepository extends ServiceEntityRepository
         }
 
         return array_values(array_filter(array_map(fn($id) => $byId[$id] ?? null, $ids)));
+    }
+
+    /** Names that are empty or a placeholder while the English one is usable. */
+    public function countMissingTranslationNames(): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM card_translation t
+                JOIN card_translation en ON en.card_id = t.card_id AND en.locale = 'en'
+                WHERE (t.name IS NULL OR TRIM(t.name) IN (:missing))
+                  AND TRIM(en.name) NOT IN (:missing)
+                SQL,
+            ['missing' => CardName::PLACEHOLDERS],
+            ['missing' => ArrayParameterType::STRING],
+        );
+    }
+
+    /** @return int number of names replaced by the English one */
+    public function fillMissingTranslationNames(): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            <<<'SQL'
+                UPDATE card_translation t
+                SET name = en.name
+                FROM card_translation en
+                WHERE en.card_id = t.card_id
+                  AND en.locale = 'en'
+                  AND (t.name IS NULL OR TRIM(t.name) IN (:missing))
+                  AND TRIM(en.name) NOT IN (:missing)
+                SQL,
+            ['missing' => CardName::PLACEHOLDERS],
+            ['missing' => ArrayParameterType::STRING],
+        );
     }
 }

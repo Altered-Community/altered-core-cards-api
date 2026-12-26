@@ -5,6 +5,7 @@ namespace App\Builder;
 use App\Entity\Card;
 use App\Entity\CardTranslation;
 use App\Entity\Rarity;
+use App\Model\CardName;
 use App\Repository\RarityRepository;
 use App\Repository\SetRepository;
 use DateTimeImmutable;
@@ -228,6 +229,7 @@ class CardBuilder
     {
         $language        = explode('-', $locale)[0];
         $cardTranslation = $card->getTranslation($language);
+        $currentName     = $cardTranslation?->getName();
 
         if (!$cardTranslation) {
             $cardTranslation = new CardTranslation();
@@ -243,7 +245,7 @@ class CardBuilder
             $cardTranslation->setImgPath($data['imagePath']);
         }
         if (array_key_exists('name', $data)) {
-            $cardTranslation->setName($data['name']);
+            $cardTranslation->setName(CardName::resolve($data, $currentName));
         }
         if (array_key_exists('collectorNumberFormatted', $data)) {
             $cardTranslation->setCollectorNumberFormatedId($data['collectorNumberFormatted']);

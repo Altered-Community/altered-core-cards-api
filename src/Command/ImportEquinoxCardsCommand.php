@@ -3,12 +3,12 @@
 namespace App\Command;
 
 use App\Builder\CardBuilder;
-use App\Entity\Artist;
 use App\Entity\Card;
 use App\EventListener\CardSearchListener;
 use App\EventListener\MeilisearchSyncListener;
-use App\Repository\ArtistRepository;
 use App\Repository\CardRepository;
+use App\Service\ArtistOverrideProvider;
+use App\Service\CardArtistSynchronizer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -44,13 +44,11 @@ class ImportEquinoxCardsCommand extends Command
         'UNIQUE'  => ['U'],
     ];
 
-    /** @var array<string, Artist> — cleared after every em->clear() to avoid detached entities */
-    private array $artistCache = [];
-
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly CardRepository $cardRepository,
-        private readonly ArtistRepository $artistRepository,
+        private readonly ArtistOverrideProvider $artistOverrides,
+        private readonly CardArtistSynchronizer $artistSynchronizer,
         private readonly CardBuilder $cardBuilder,
     ) {
         parent::__construct();
@@ -278,14 +276,13 @@ class ImportEquinoxCardsCommand extends Command
                     $data['isSerialized'] ? 'yes' : 'no',
                 ), OutputInterface::VERBOSITY_VERY_VERBOSE);
 
-                // Illustrator — find or create Artist by nickName, link to card
-                if (isset($data['illustrator']['nickName'])) {
-                    $nickName = trim($data['illustrator']['nickName']);
-                    if ($nickName !== '') {
-                        $artist = $this->resolveArtist($nickName);
-                        $card->addArtist($artist);
-                        $io->writeln(sprintf('    🎨 illustrator: %s', $nickName), OutputInterface::VERBOSITY_VERY_VERBOSE);
-                    }
+                // Artists — printed credit first, else illustrator; replaces previous links.
+                // A source without illustrator leaves the existing artists untouched.
+                $nickName = trim($data['illustrator']['nickName'] ?? '');
+                $artists  = $this->artistOverrides->forReference($reference) ?? ($nickName !== '' ? [$nickName] : []);
+                if ($artists !== []) {
+                    $this->artistSynchronizer->sync($card, $artists);
+                    $io->writeln(sprintf('    🎨 artists: %s', implode(', ', $artists)), OutputInterface::VERBOSITY_VERY_VERBOSE);
                 }
 
                 $this->em->persist($card->getCardGroup());
@@ -324,26 +321,8 @@ class ImportEquinoxCardsCommand extends Command
         }
 
         $this->em->clear();
-        $this->artistCache = []; // detach all — will be re-fetched from DB next batch
+        $this->artistSynchronizer->clearCache();
         $this->cardBuilder->clearCache();
-    }
-
-    private function resolveArtist(string $nickName): Artist
-    {
-        if (isset($this->artistCache[$nickName])) {
-            return $this->artistCache[$nickName];
-        }
-
-        $artist = $this->artistRepository->findOneByReference($nickName);
-
-        if (!$artist) {
-            $artist = new Artist();
-            $artist->setReference($nickName);
-            $artist->setName($nickName);
-            $this->em->persist($artist);
-        }
-
-        return $this->artistCache[$nickName] = $artist;
     }
 
     /**
@@ -413,9 +392,10 @@ class ImportEquinoxCardsCommand extends Command
             $localeImage = $trans['image'] ?? ($allImagePath[$locale] ?? null);
 
             $payload = array_merge($basePayload, [
-                'name'        => $trans['name'] ?? null,
-                'imagePath'   => $localeImage,
-                'loreEntries' => $lorePerLocale[$locale] ?? [],
+                'name'         => $trans['name'] ?? null,
+                'fallbackName' => $data['name'] ?? null,
+                'imagePath'    => $localeImage,
+                'loreEntries'  => $lorePerLocale[$locale] ?? [],
             ]);
 
             if ($locale === 'fr-fr') {

@@ -10,6 +10,7 @@ use App\Entity\CardSubType;
 use App\Entity\CardType;
 use App\Entity\LoreEntry;
 use App\Entity\MainEffect;
+use App\Model\CardName;
 use App\Repository\CardGroupRepository;
 use App\Repository\CardHistoryStatusRepository;
 use App\Repository\CardSubTypeRepository;
@@ -487,7 +488,7 @@ class CardGroupBuilder
         }
 
         if (array_key_exists('name', $data)) {
-            $translation->setName($data['name']);
+            $translation->setName(CardName::resolve($data, $translation->getName()));
         }
 
         if (array_key_exists('elements', $data)) {
